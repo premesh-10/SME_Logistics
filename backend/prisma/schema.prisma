@@ -1,0 +1,129 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  BUSINESS_OWNER
+  DELIVERY_PARTNER
+  CUSTOMER
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  password  String
+  name      String?
+  role           Role     @default(CUSTOMER)
+  attributesMask Int      @default(0)
+  currentLat     Float?
+  currentLng     Float?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  stores         Store[]  @relation("StoreOwner")
+  defaultStores  Store[]  @relation("StoreDefaultPartner")
+  orders         Order[]
+  deliveries     Delivery[]
+}
+
+model Store {
+  id                       Int       @id @default(autoincrement())
+  name                     String
+  description              String?
+  ownerId                  Int
+  owner                    User      @relation("StoreOwner", fields: [ownerId], references: [id])
+  defaultDeliveryPartnerId Int?
+  defaultDeliveryPartner   User?     @relation("StoreDefaultPartner", fields: [defaultDeliveryPartnerId], references: [id])
+  products                 Product[]
+  orders                   Order[]
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+}
+
+model Product {
+  id          Int         @id @default(autoincrement())
+  name        String
+  description String?
+  price       Float
+  storeId     Int
+  store       Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orderItems  OrderItem[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum TransactionStatus {
+  PENDING
+  SETTLED
+}
+
+model Order {
+  id               Int           @id @default(autoincrement())
+  customerId       Int
+  customer         User          @relation(fields: [customerId], references: [id])
+  storeId          Int
+  store            Store         @relation(fields: [storeId], references: [id])
+  total            Float
+  status           OrderStatus   @default(PLACED)
+  deliveryLat      Float         @default(0.0)
+  deliveryLng      Float         @default(0.0)
+  requirementsMask Int           @default(0)
+  items            OrderItem[]
+  delivery         Delivery?
+  transaction      Transaction?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model OrderItem {
+  id        Int      @id @default(autoincrement())
+  orderId   Int
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId Int
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Int
+  price     Float
+}
+
+model Delivery {
+  id          Int      @id @default(autoincrement())
+  orderId     Int      @unique
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  partnerId   Int
+  partner     User     @relation(fields: [partnerId], references: [id])
+  assignedAt  DateTime @default(now())
+  completedAt DateTime?
+}
+
+model Transaction {
+  id                 Int               @id @default(autoincrement())
+  orderId            Int               @unique
+  order              Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  totalAmount        Float
+  platformCommission Float
+  businessEarning    Float
+  deliveryFee        Float
+  status             TransactionStatus @default(PENDING)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+}
